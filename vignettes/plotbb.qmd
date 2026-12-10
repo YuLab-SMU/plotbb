@@ -866,6 +866,41 @@ bbplot(mtcars, bb_aes(mpg, disp)) +
   bb_hline(500, col = "grey50", lty = 2, expand_limits = TRUE)
 ```
 
+## Polygons
+
+`bb_polygon()` draws one closed polygon per group. It maps `x` and `y`, and
+uses `group` to split the rows into shapes when there is more than one. `fill`
+sets the interior and `col` the border; each may be a layer-wide constant or a
+mapping. `lwd` and `lty` follow the same rule as other constants: one value
+applies to the whole layer, or one value per row is aligned to the vertices and
+the first value of a group is used. As with every layer, the mapped `x` and `y`
+contribute to the ranges, so a polygon can define the canvas on its own.
+
+```{r plotbb-polygon}
+shapes <- data.frame(
+  x = c(0, 1, 1, 0,   0.6, 1.6, 1.6, 0.6),
+  y = c(0, 0, 1, 1,   0.6, 0.6, 1.6, 1.6),
+  g = rep(c("base", "top"), each = 4)
+)
+
+a <- bbplot(shapes, bb_aes(x, y, group = g)) +
+  bb_polygon(fill = "steelblue", col = "grey30", lwd = 1.5)
+b <- bbplot(shapes, bb_aes(x, y, group = g, fill = g)) +
+  bb_polygon(col = "grey30") +
+  bb_scale_fill_manual(c(base = "#1b9e77", top = "#d95f02")) +
+  bb_legend(aesthetic = "fill")
+plot_list(a, b, ncol = 2, tag_levels = "A")
+```
+
+A few details matter for closed shapes. Rows with a missing or non-finite `x`
+or `y` are dropped before grouping, and a group with fewer than three vertices
+is skipped with a warning — a line is not a polygon. Groups are drawn in the
+order their rows first appear, not in sorted order, so a shape introduced later
+stays on top. That matters when shapes overlap and their labels sort
+differently (`"10"` before `"2"`): the stacking is the one in the data, not the
+one in the alphabet. Further arguments such as `density` and `angle` are passed
+straight to `graphics::polygon()`.
+
 ## Heatmaps
 
 `bb_tile()` draws one rectangle per row, positioned at the `x`/`y` coordinates
@@ -1225,6 +1260,9 @@ The error messages are written to point back at a rule. A short map:
 * `has no finite coordinates to draw` — every row is `NA` or infinite after
   filtering. Dropping invalid rows is a rule, not an accident, so a layer with
   nothing left says so.
+* `group(s) with fewer than three vertices were skipped` — a warning from
+  `bb_polygon()`, not an error. Add the missing vertices or map the rows as a
+  line instead.
 * `fill is not an aesthetic of this layer` — use `col`. `fill` only exists where
   the drawing primitive has an interior separate from its border.
 * `does not carry the facet variable ... drawn in every panel` — a warning, not
@@ -1251,6 +1289,7 @@ The error messages are written to point back at a rule. A short map:
 | `bb_hist()` | numeric `x` (vertical) or numeric `y` (horizontal), with a discrete other axis as a group | draws comparable histograms within each group; mapped colours are group-based; `orientation` |
 | `bb_density()` | numeric `x` (vertical) or numeric `y` (horizontal), with a discrete other axis as a group | grouped by the other axis or by `col`/`fill`/`group`; `orientation` |
 | `bb_tile()` | `x`, `y`, `col` (or `fill`) | heatmap tiles |
+| `bb_polygon()` | `x`, `y`, plus `group` for several shapes | one polygon per group; first-appearance draw order; groups with fewer than three vertices are skipped |
 | `bb_ribbon()` | `x`, `ymin`, `ymax`, or `y`, `xmin`, `xmax` for horizontal | sorted by the centre; `alpha`, `border`; one band per group |
 | `bb_violin()` | `x` (group) with numeric `y`, or numeric `x` with group `y` when horizontal | density per group; `width`, `adjust`, `bw`, `trim`; `orientation` |
 | `bb_smooth()` | `x`, `y`, optional `group` | explicit `method`/`formula`; `se`, `level`; `orientation` |
@@ -1276,6 +1315,7 @@ trained by a scale:
 | `bb_hist()` | `col` |
 | `bb_density()` | `col`, `fill` |
 | `bb_tile()` | `col`, `fill` |
+| `bb_polygon()` | `col`, `fill` |
 | `bb_ribbon()` | `col`, `fill` |
 | `bb_violin()` | `col`, `fill` |
 | `bb_smooth()` | `col`, `fill` |
@@ -1310,8 +1350,9 @@ with the presets
 * `col` and `fill` have separate scales. A `fill` mapping without a fill scale
   uses the default fill mapping; it does not borrow the `col` scale.
 * Mapped `lty` applies to the line-like layers (`bb_line()`, `bb_segment()`,
-  `bb_errorbar()`, `bb_lm()` and `bb_boxplot()`). Layers without a line style
-  (points, tiles, bars) take `lty` as a constant only.
+  `bb_errorbar()`, `bb_lm()` and `bb_boxplot()`). Layers without a mapped line
+  style (points, tiles, bars, polygons) take `lty` as a constant only; on
+  `bb_polygon()` it may be one value per row, the first of a group being used.
 * Facets share one trained colour domain by default. `free_colour = TRUE` opts
   into per-panel col/fill domains, requires an explicit colour scale and cannot
   be combined with an outside legend; without an explicit scale the default
@@ -1340,7 +1381,8 @@ with the presets
   per group.
 * `bb_coord_flip()` flips point/line/text/segment/tile/custom layers,
   violin/boxplot/bar/errorbar/ribbon/density/histogram/smooth (toggling their
-  orientation) and hline/vline; `bb_lm()` and `bb_signif()` are not flipped.
+  orientation) and hline/vline; `bb_lm()`, `bb_signif()` and `bb_polygon()` are
+  not flipped.
 * A `Date` column is drawn on a numeric axis unless `bb_scale_x_date()` or
   `bb_scale_y_date()` is added; the positional date scale supplies the date
   axis and its format.

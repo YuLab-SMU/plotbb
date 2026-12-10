@@ -1,3 +1,7 @@
+# plotbb 1.0.1
+
++ `bb_polygon()` draws one polygon per group, with mapped or constant `fill`/`col`, row-aligned `lwd`/`lty`, and first-appearance draw order so layered shapes keep their stacking (2026-12-10, Thu)
+
 # plotbb 1.0.0
 
 + `bb_density()`, `bb_hist()` and `bb_smooth()` gain `orientation = "horizontal"`, with the statistic on x and the values or groups on y (2026-10-18, Sun)

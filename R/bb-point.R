@@ -113,7 +113,7 @@ bbplot_add.bb_layer <- function(object, plot) {
     params_list <- object$params %||% list()
     fill_layers <- list(ly_custom, ly_density, ly_tile, ly_bar, ly_boxplot,
                         ly_hist, ly_lm, ly_ribbon, ly_violin, ly_smooth,
-                        ly_bar_horizontal)
+                        ly_bar_horizontal, ly_polygon)
     meta <- object$meta %||% list()
     fill_ok <- any(vapply(fill_layers, identical, logical(1), ly)) ||
         "fill" %in% (meta$aesthetics %||% character())
@@ -122,7 +122,7 @@ bbplot_add.bb_layer <- function(object, plot) {
                  "colour. `fill` is distinguished only where the drawing ",
                  "primitive has an interior separate from its border ",
                  "(`bb_density()`, `bb_tile()`, `bb_bar()`, `bb_boxplot()`, ",
-                 "`bb_hist()`, the `bb_lm()` band and a custom `bb_layer()`).")
+                 "`bb_hist()`, `bb_polygon()`, the `bb_lm()` band and a custom `bb_layer()`).")
     }
     object$params <- NULL
     object$layer <- NULL
