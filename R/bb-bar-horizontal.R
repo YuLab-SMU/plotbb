@@ -35,21 +35,6 @@ ly_bar_horizontal <- function(plot, mapping = NULL, data = NULL,
         labels <- bb_discrete_levels(x_raw)
         counts <- as.numeric(table(factor(x_chr, levels = labels)))
         positions <- seq_along(labels)
-        col_per_bar <- NULL
-        if (!is.null(mapping$col)) {
-            col_vec <- if (!is.null(mapping$fill)) {
-                bb_fill(mapping, data, plot = plot)
-            } else {
-                bb_col(mapping, data, plot = plot)
-            }
-            if (!is.null(col_vec)) {
-                col_vec <- bb_aes_subset(col_vec, !is.na(x_chr_all),
-                                         length(x_raw))
-                map <- tapply(col_vec, x_chr_all[!is.na(x_chr_all)],
-                              function(z) z[[1]])
-                col_per_bar <- unname(map[labels])
-            }
-        }
         plot$canvas <- function(xlim = NULL, ylim = NULL, log = "",
                                 xaxt = NULL, yaxt = NULL) {
             xlim <- xlim %||% c(0, max(counts, na.rm = TRUE))
@@ -65,6 +50,20 @@ ly_bar_horizontal <- function(plot, mapping = NULL, data = NULL,
             }
         }
         ly <- function() {
+            col_per_bar <- NULL
+            if (is.null(params$col) && (!is.null(mapping$fill) || !is.null(mapping$col))) {
+                col_vec <- if (!is.null(mapping$fill)) {
+                    bb_fill(mapping, data, plot = plot)
+                } else {
+                    bb_col(mapping, data, plot = plot)
+                }
+                if (!is.null(col_vec)) {
+                    valid_x <- !is.na(x_chr_all)
+                    col_vec <- bb_aes_subset(col_vec, valid_x, length(x_raw))
+                    map <- tapply(col_vec, x_chr_all[valid_x], function(z) z[[1]])
+                    col_per_bar <- unname(map[labels])
+                }
+            }
             args <- c(list(xleft = 0, xright = counts,
                            ybottom = positions - width / 2,
                            ytop = positions + width / 2), params)
@@ -94,28 +93,18 @@ ly_bar_horizontal <- function(plot, mapping = NULL, data = NULL,
         return(add_layer(plot, function() invisible(NULL), "bar layer"))
     }
     if (is.factor(y_raw) || is.character(y_raw)) {
-        labels <- unique(as.character(y_raw[ok]))
+        labels <- bb_discrete_levels(y_raw)
         positions <- match(as.character(y_raw), labels)
     } else {
         labels <- NULL
         positions <- as.numeric(y_raw)
     }
-    col_vec <- if (is.null(params$col)) {
-        if (!is.null(mapping$fill)) {
-            bb_fill(mapping, data, plot = plot)
-        } else if (!is.null(mapping$col)) {
-            bb_col(mapping, data, plot = plot)
-        } else {
-            NULL
-        }
-    } else {
-        NULL
-    }
     plot$canvas <- function(xlim = NULL, ylim = NULL, log = "",
                             xaxt = NULL, yaxt = NULL) {
-        xlim <- xlim %||% range(c(0, x_raw), na.rm = TRUE)
-        ylim <- ylim %||% c(min(positions - width / 2),
-                            max(positions + width / 2))
+        pos_range <- if (!is.null(labels)) seq_along(labels) else positions[ok]
+        xlim <- xlim %||% range(c(0, x_raw[ok]), na.rm = TRUE)
+        ylim <- ylim %||% c(min(pos_range - width / 2),
+                            max(pos_range + width / 2))
         args <- list(NA, NA, type = "n", xlim = xlim, ylim = ylim,
                      xlab = "", ylab = "", yaxt = "n")
         if (nzchar(log)) args$log <- log
@@ -128,6 +117,17 @@ ly_bar_horizontal <- function(plot, mapping = NULL, data = NULL,
         }
     }
     ly <- function() {
+        col_vec <- if (is.null(params$col)) {
+            if (!is.null(mapping$fill)) {
+                bb_fill(mapping, data, plot = plot)
+            } else if (!is.null(mapping$col)) {
+                bb_col(mapping, data, plot = plot)
+            } else {
+                NULL
+            }
+        } else {
+            NULL
+        }
         args <- c(list(xleft = 0, xright = x_raw[ok],
                        ybottom = positions[ok] - width / 2,
                        ytop = positions[ok] + width / 2), params)

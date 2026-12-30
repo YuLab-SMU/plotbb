@@ -139,7 +139,8 @@ bb_flipped_layer <- function(obj, plot = NULL) {
         return(obj)
     }
 
-    supported <- list(ly_point, ly_line, ly_text, ly_segment, ly_tile, ly_custom)
+    supported <- list(ly_point, ly_line, ly_polygon, ly_text, ly_segment,
+                      ly_tile, ly_custom)
     if (any(vapply(supported, identical, logical(1), ly))) {
         obj$mapping <- bb_swap_mapping(obj$mapping)
         swap_limits()
@@ -147,9 +148,9 @@ bb_flipped_layer <- function(obj, plot = NULL) {
     }
 
     bb_abort("`bb_coord_flip()` does not support this layer. Supported layers ",
-             "are point, line, text, segment, tile, custom layers, violin, ",
-             "boxplot, bar, errorbar, ribbon, density, histogram, smooth ",
-             "and hline/vline.")
+             "are point, line, polygon, text, segment, tile, custom layers, ",
+             "violin, boxplot, bar, errorbar, ribbon, density, histogram, ",
+             "smooth and hline/vline.")
 }
 
 bb_flip_plot <- function(plot) {

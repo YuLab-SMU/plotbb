@@ -256,11 +256,14 @@ bb_range_union <- function(rng, x) {
     if (length(x) == 0) return(rng)
 
     if (inherits(x, "Date") || inherits(x, "POSIXct")) {
+        is_date <- inherits(x, "Date") && (is.null(rng) || inherits(rng, "Date"))
         x <- x[!is.na(x)]
         if (!length(x)) return(rng)
         xr <- range(x)
         if (is.null(rng)) return(xr)
-        return(range(c(as.numeric(rng), as.numeric(xr))))
+        merged <- range(c(as.numeric(rng), as.numeric(xr)))
+        if (is_date) return(as.Date(merged, origin = "1970-01-01"))
+        return(merged)
     }
     
     if (is.factor(x)) {
@@ -283,7 +286,14 @@ bb_range_union <- function(rng, x) {
 
 ## limits must always be finite: when no layer contributes a range for an
 ## axis, fall back to [0, 1] instead of handing Inf to plot()
-bb_safe_limits <- function(rng, fallback = c(0, 1)) {
+bb_safe_limits <- function(rng, fallback = c(0, 1), log10 = FALSE) {
+    if (isTRUE(log10)) {
+        if (is.null(rng) || length(rng) != 2 || any(!is.finite(rng)) ||
+            any(rng <= 0)) {
+            return(c(1, 10))
+        }
+        return(10^bb_expand_range(log10(as.numeric(rng))))
+    }
     rng <- bb_expand_range(rng)
     if (is.null(rng) || length(rng) != 2 || any(!is.finite(rng))) {
         return(fallback)
@@ -529,6 +539,32 @@ bb_layer_limits <- function(layer_obj, plot) {
         return(list(xlim = xlim, ylim = ylim))
     }
 
+    if (identical(ly, ly_tile)) {
+        params <- layer_obj$params %||% list()
+        w <- params$width %||% 1
+        h <- params$height %||% 1
+        xy <- bb_eval_xy(mapping, data)
+        tx <- xy$x
+        ty <- xy$y
+        if (!is.null(tx) && !is.numeric(tx) && !inherits(tx, "Date") &&
+            !inherits(tx, "POSIXct")) {
+            tx <- match(as.character(tx), bb_discrete_levels(tx))
+        }
+        if (!is.null(ty) && !is.numeric(ty) && !inherits(ty, "Date") &&
+            !inherits(ty, "POSIXct")) {
+            ty <- match(as.character(ty), bb_discrete_levels(ty))
+        }
+        if (!is.null(tx)) {
+            xlim <- bb_range_union(xlim, as.numeric(tx) - w / 2)
+            xlim <- bb_range_union(xlim, as.numeric(tx) + w / 2)
+        }
+        if (!is.null(ty)) {
+            ylim <- bb_range_union(ylim, as.numeric(ty) - h / 2)
+            ylim <- bb_range_union(ylim, as.numeric(ty) + h / 2)
+        }
+        return(list(xlim = xlim, ylim = ylim))
+    }
+
     if (identical(ly, ly_bar_horizontal)) {
         stat <- layer_obj$params$stat %||% "identity"
         width <- layer_obj$params$width %||% 0.9
@@ -551,8 +587,8 @@ bb_layer_limits <- function(layer_obj, plot) {
         x_raw <- rep(x_raw, length.out = n)
         y_raw <- rep(y_raw, length.out = n)
         if (is.factor(y_raw) || is.character(y_raw)) {
-            positions <- match(as.character(y_raw),
-                               unique(as.character(y_raw)))
+            labels <- bb_discrete_levels(y_raw)
+            positions <- seq_along(labels)
         } else {
             positions <- as.numeric(y_raw)
         }
@@ -583,11 +619,12 @@ bb_layer_limits <- function(layer_obj, plot) {
         }
 
         y_raw <- bb_eval_or_fallback(mapping, data, "y", yvar(mapping))
-        if (is.numeric(x_raw)) {
-            xpos <- x_raw
+        if (is.numeric(x_raw) || inherits(x_raw, "Date") ||
+            inherits(x_raw, "POSIXct")) {
+            xpos <- as.numeric(x_raw)
         } else {
-            labels <- unique(as.character(x_raw))
-            xpos <- match(as.character(x_raw), labels)
+            labels <- bb_discrete_levels(x_raw)
+            xpos <- seq_along(labels)
         }
         xlim <- bb_range_union(xlim, xpos - width/2)
         xlim <- bb_range_union(xlim, xpos + width/2)
@@ -901,9 +938,13 @@ bb_plot_limits <- function(plot) {
         }
     }
 
+    pos_scales <- bb_position_scales(plot)
+    x_log <- !is.null(pos_scales$x) && identical(pos_scales$x$trans, "log10")
+    y_log <- !is.null(pos_scales$y) && identical(pos_scales$y$trans, "log10")
+
     list(
-        xlim = bb_safe_limits(xlim),
-        ylim = bb_safe_limits(ylim)
+        xlim = bb_safe_limits(xlim, log10 = x_log),
+        ylim = bb_safe_limits(ylim, log10 = y_log)
     )
 }
 

@@ -81,11 +81,16 @@ ly_polygon <- function(plot, mapping = NULL, data = NULL, inherit = TRUE, ...) {
         draws <- if (is.null(grp)) {
             list(seq_along(x))
         } else {
-            lapply(unique(grp[!is.na(grp)]), function(g) {
-                which(!is.na(grp) & grp == g)
-            })
+            valid_idx <- which(!is.na(grp))
+            if (!length(valid_idx)) {
+                list()
+            } else {
+                g_valid <- grp[valid_idx]
+                unname(split(valid_idx, factor(g_valid, levels = unique(g_valid))))
+            }
         }
 
+        has_extra <- length(extra) > 0L
         skipped <- character()
         for (i in seq_along(draws)) {
             idx <- draws[[i]]
@@ -94,13 +99,28 @@ ly_polygon <- function(plot, mapping = NULL, data = NULL, inherit = TRUE, ...) {
                 skipped <- c(skipped, label)
                 next
             }
-            args <- c(
-                list(x = x[idx], y = y[idx], col = fill[idx[[1]]],
-                     lwd = lwd[idx[[1]]], lty = lty[idx[[1]]]),
-                extra
-            )
-            if (!is.null(border)) args$border <- border[idx[[1]]]
-            do.call(graphics::polygon, args)
+            i1 <- idx[[1]]
+            if (!has_extra) {
+                if (is.null(border)) {
+                    graphics::polygon(
+                        x = x[idx], y = y[idx], col = fill[i1],
+                        lwd = lwd[i1], lty = lty[i1]
+                    )
+                } else {
+                    graphics::polygon(
+                        x = x[idx], y = y[idx], col = fill[i1],
+                        border = border[i1], lwd = lwd[i1], lty = lty[i1]
+                    )
+                }
+            } else {
+                args <- c(
+                    list(x = x[idx], y = y[idx], col = fill[i1],
+                         lwd = lwd[i1], lty = lty[i1]),
+                    extra
+                )
+                if (!is.null(border)) args$border <- border[i1]
+                do.call(graphics::polygon, args)
+            }
         }
         if (length(skipped)) {
             bb_warn("group(s) with fewer than three vertices were skipped ",

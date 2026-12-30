@@ -30,14 +30,19 @@ bb_auto_legends <- function(plot) {
 
     out <- list()
     for (aesthetic in setdiff(aesthetics, used)) {
-        if (!is.null(plot$mapping[[aesthetic]])) {
-            out[[length(out) + 1L]] <- bb_legend(
-                position = "right", aesthetic = aesthetic, outside = TRUE
-            )
-            next
-        }
         idx <- Position(function(mapping) !is.null(mapping[[aesthetic]]),
                         layer_maps)
+        if (!is.null(plot$mapping[[aesthetic]])) {
+            ## Only emit a plot-level legend if no grammar layers exist yet or
+            ## at least one layer actually draws from the mapped aesthetic
+            ## (not overridden by a constant or `inherit = FALSE`).
+            if (!length(layers) || !is.na(idx)) {
+                out[[length(out) + 1L]] <- bb_legend(
+                    position = "right", aesthetic = aesthetic, outside = TRUE
+                )
+            }
+            next
+        }
         if (!is.na(idx)) {
             out[[length(out) + 1L]] <- bb_legend(
                 position = "right", aesthetic = aesthetic, outside = TRUE,

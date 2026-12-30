@@ -1,7 +1,7 @@
 ##' @rdname layer
 ##' @export
 bb_line <- function(mapping = NULL, data = NULL, inherit = TRUE, ...) {
-    build_layer(mapping, data, ..., layer = ly_line)
+    build_layer(mapping, data, inherit = inherit, ..., layer = ly_line)
 }
 
 ly_line <- function(plot, mapping = NULL, data = NULL, inherit = TRUE, ...) {
@@ -38,33 +38,44 @@ ly_line <- function(plot, mapping = NULL, data = NULL, inherit = TRUE, ...) {
         }
 
         if (!is.null(group)) {
-            group <- rep(group, length.out = prepared$n)[keep]
-            valid_group <- !is.na(group)
+            grp <- as.character(rep(group, length.out = prepared$n)[keep])
+            valid_group <- !is.na(grp)
             if (!any(valid_group)) return(invisible(NULL))
-            group <- group[valid_group]
-            x <- x[valid_group]
-            y <- y[valid_group]
+            grp <- grp[valid_group]
+            xg <- x[valid_group]
+            yg <- y[valid_group]
             if (!is.null(col_vec)) col_vec <- col_vec[valid_group]
             if (!is.null(lty_vec)) lty_vec <- lty_vec[valid_group]
-            ug <- unique(group)
-            cols <- NULL
-            ltypes <- NULL
-            if (!is.null(col_vec)) {
-                cols <- tapply(col_vec, group, function(z) z[[1]])
-            }
-            if (!is.null(lty_vec)) {
-                ltypes <- tapply(lty_vec, group, function(z) z[[1]])
+            ug <- unique(grp)
+            idx_list <- unname(split(seq_along(xg), factor(grp, levels = ug)))
+
+            ## Fast path: when all groups share uniform colour and line type,
+            ## interleave NA separators and dispatch a single lines() call.
+            uniform_col <- is.null(col_vec) || length(unique(col_vec)) == 1L
+            uniform_lty <- is.null(lty_vec) || length(unique(lty_vec[!is.na(lty_vec)])) <= 1L
+            if (uniform_col && uniform_lty && length(idx_list) > 1L) {
+                x_chunks <- lapply(idx_list, function(ii) c(xg[ii], NA_real_))
+                y_chunks <- lapply(idx_list, function(ii) c(yg[ii], NA_real_))
+                x_all <- unlist(x_chunks, use.names = FALSE)
+                y_all <- unlist(y_chunks, use.names = FALSE)
+                args <- params
+                args$x <- x_all[-length(x_all)]
+                args$y <- y_all[-length(y_all)]
+                if (!is.null(col_vec)) args$col <- col_vec[[1]]
+                if (!is.null(lty_vec)) {
+                    lv <- unique(lty_vec[!is.na(lty_vec)])
+                    if (length(lv)) args$lty <- lv[[1]]
+                }
+                do.call(graphics::lines, args)
+                return(invisible(NULL))
             }
 
-            for (g in ug) {
-                idx <- group == g
+            for (idx in idx_list) {
                 args <- params
-                args$x <- x[idx]
-                args$y <- y[idx]
-                if (!is.null(cols)) args$col <- unname(cols[[as.character(g)]])
-                if (!is.null(ltypes)) {
-                    args$lty <- unname(ltypes[[as.character(g)]])
-                }
+                args$x <- xg[idx]
+                args$y <- yg[idx]
+                if (!is.null(col_vec)) args$col <- col_vec[idx[[1]]]
+                if (!is.null(lty_vec)) args$lty <- lty_vec[idx[[1]]]
                 do.call(graphics::lines, args)
             }
             return(invisible(NULL))

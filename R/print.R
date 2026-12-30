@@ -41,6 +41,12 @@ print.bbplot <- function(x, ...) {
         x$adds
     )
     if (length(outside_legends)) {
+        on.exit(
+            if (grDevices::dev.cur() > 1L) {
+                tryCatch(graphics::layout(1), error = function(e) NULL)
+            },
+            add = TRUE, after = FALSE
+        )
         graphics::layout(matrix(c(1, 2), nrow = 1),
                         widths = c(4, bb_outside_legend_width(outside_legends)))
     }
@@ -141,6 +147,12 @@ bb_print_facet <- function(x) {
                  "legend or keep the shared colour scale.")
     }
     if (length(outside_legends)) {
+        on.exit(
+            if (grDevices::dev.cur() > 1L) {
+                tryCatch(graphics::layout(1), error = function(e) NULL)
+            },
+            add = TRUE, after = FALSE
+        )
         panel_layout <- matrix(seq_len(nrow * ncol), nrow = nrow, ncol = ncol, byrow = TRUE)
         legend_idx <- max(panel_layout) + 1
         layout_mat <- cbind(panel_layout, rep(legend_idx, nrow))
@@ -150,11 +162,13 @@ bb_print_facet <- function(x) {
         par(mfrow = c(nrow, ncol), oma = c(0, 0, top_oma, 0))
     }
 
+    facet_chr <- as.character(facet_val)
     for (i in seq_along(lev)) {
         v <- lev[i]
-        idx <- as.character(facet_val) == v
+        idx <- !is.na(facet_chr) & facet_chr == v
         empty_panel <- !any(idx)
         d <- data[idx, , drop = FALSE]
+        suppress_y_axis <- nrow == 1 && scales %in% c("fixed", "free_x") && i > 1
 
         base_canvas <- function(xlim = NULL, ylim = NULL, log = "",
                                 xaxt = NULL, yaxt = NULL) {
@@ -168,7 +182,7 @@ bb_print_facet <- function(x) {
                 if (nzchar(log)) args$log <- log
                 if (!is.null(xaxt)) args$xaxt <- xaxt
                 if (!is.null(yaxt)) args$yaxt <- yaxt
-                if (nrow == 1 && scales %in% c("fixed", "free_x") && i > 1) {
+                if (suppress_y_axis) {
                     args$yaxt <- "n"
                 }
                 do.call(graphics::plot, args)
@@ -176,13 +190,14 @@ bb_print_facet <- function(x) {
             }
             if (!is.null(xlim) && !is.null(ylim)) {
                 graphics::plot.new()
-                graphics::plot.window(xlim = xlim, ylim = ylim,
+                graphics::plot.window(xlim = as.numeric(xlim),
+                                      ylim = as.numeric(ylim),
                                       log = if (nzchar(log)) log else "")
                 graphics::box()
                 return(invisible(NULL))
             }
             bb_call_canvas(x$canvas, xlim = xlim, ylim = ylim, log = log,
-                           xaxt = xaxt, yaxt = yaxt)
+                           xaxt = xaxt, yaxt = if (suppress_y_axis) "n" else yaxt)
             invisible(NULL)
         }
 
@@ -254,7 +269,8 @@ bb_print_facet <- function(x) {
 
         flags <- bb_position_axis_flags(p)
         bb_call_canvas(p$canvas, xlim = lim$xlim, ylim = lim$ylim,
-                       log = flags$log, xaxt = flags$xaxt, yaxt = flags$yaxt)
+                       log = flags$log, xaxt = flags$xaxt,
+                       yaxt = if (suppress_y_axis) "n" else flags$yaxt)
         if (!is.null(p$panel.first)) {
             eval(p$panel.first())
         }
@@ -262,7 +278,7 @@ bb_print_facet <- function(x) {
         for (ly in p$layer) {
             eval(ly())
         }
-        bb_draw_position_axes(p)
+        bb_draw_position_axes(p, draw_y = !suppress_y_axis)
         do.call(title, p$labs)
     }
 
@@ -421,10 +437,13 @@ bb_facet_free_scales <- function(panel, global) {
 }
 
 bb_facet_levels <- function(facet, values) {
-    chr <- as.character(values)
-    if (isFALSE(facet$drop) && is.factor(values)) {
-        return(levels(values))
+    if (is.factor(values)) {
+        if (isFALSE(facet$drop)) {
+            return(levels(values))
+        }
+        return(levels(droplevels(values)))
     }
+    chr <- as.character(values)
     sort(unique(chr[!is.na(chr)]))
 }
 
