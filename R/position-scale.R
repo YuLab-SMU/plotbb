@@ -67,7 +67,12 @@ bb_position_scale <- function(aesthetic, type, limits = NULL, breaks = NULL,
                               format = "%Y-%m-%d") {
     if (!is.null(limits)) {
         if (type == "date") {
-            limits <- as.Date(limits)
+            limits <- tryCatch(as.Date(limits), error = function(e) NULL)
+            if (is.null(limits) || length(limits) != 2L || any(is.na(limits)) ||
+                any(!is.finite(as.numeric(limits)))) {
+                bb_abort("`limits` in a date positional scale must be two ",
+                         "valid Dates.")
+            }
         } else if (!is.numeric(limits) || length(limits) != 2L ||
                    any(!is.finite(limits))) {
             bb_abort("`limits` in a positional scale must be two finite ",
@@ -149,7 +154,7 @@ bb_position_axis_flags <- function(plot) {
     )
 }
 
-bb_draw_position_axes <- function(plot) {
+bb_draw_position_axes <- function(plot, draw_x = TRUE, draw_y = TRUE) {
     scales <- bb_position_scales(plot)
     usr <- graphics::par("usr")
     draw_axis <- function(side, scale, range) {
@@ -169,7 +174,7 @@ bb_draw_position_axes <- function(plot) {
             do.call(graphics::axis, args)
         }
     }
-    if (!is.null(scales$x)) draw_axis(1, scales$x, usr[1:2])
-    if (!is.null(scales$y)) draw_axis(2, scales$y, usr[3:4])
+    if (isTRUE(draw_x) && !is.null(scales$x)) draw_axis(1, scales$x, usr[1:2])
+    if (isTRUE(draw_y) && !is.null(scales$y)) draw_axis(2, scales$y, usr[3:4])
     invisible(NULL)
 }

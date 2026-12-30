@@ -65,22 +65,6 @@ ly_bar <- function(plot, mapping = NULL, data = NULL, stat = "identity", width =
         xpos <- seq_along(tab)
         y <- as.numeric(tab)
 
-        ## colours are one per bar, aligned with the levels of x
-        col_per_bar <- NULL
-        if (!is.null(mapping$col)) {
-            col_var <- eval_mapping(mapping, "col", data)
-            col_vec <- if (!is.null(mapping$fill)) {
-                bb_fill(mapping, data, plot = plot)
-            } else {
-                bb_col(mapping, data, plot = plot)
-            }
-            if (!is.null(col_var) && !is.null(col_vec)) {
-                col_vec <- bb_aes_subset(col_vec, !is.na(x_chr_all), length(x_raw))
-                col_map <- tapply(col_vec, x_chr_all[!is.na(x_chr_all)], function(z) z[[1]])
-                col_per_bar <- unname(col_map[labels])
-            }
-        }
-
         plot$canvas <- function(xlim = NULL, ylim = NULL, log = "",
                                 xaxt = NULL, yaxt = NULL) {
             xlim_default <- c(min(xpos - width/2), max(xpos + width/2))
@@ -96,6 +80,21 @@ ly_bar <- function(plot, mapping = NULL, data = NULL, stat = "identity", width =
         }
 
         ly <- function() {
+            col_per_bar <- NULL
+            if (is.null(params$col) && (!is.null(mapping$fill) || !is.null(mapping$col))) {
+                col_vec <- if (!is.null(mapping$fill)) {
+                    bb_fill(mapping, data, plot = plot)
+                } else {
+                    bb_col(mapping, data, plot = plot)
+                }
+                if (!is.null(col_vec)) {
+                    valid_x <- !is.na(x_chr_all)
+                    col_vec <- bb_aes_subset(col_vec, valid_x, length(x_raw))
+                    col_map <- tapply(col_vec, x_chr_all[valid_x], function(z) z[[1]])
+                    col_per_bar <- unname(col_map[labels])
+                }
+            }
+
             args <- c(
                 list(
                     xleft = xpos - width/2,
@@ -121,43 +120,43 @@ ly_bar <- function(plot, mapping = NULL, data = NULL, stat = "identity", width =
     if (is.null(y_raw)) {
         bb_abort("`bb_bar(stat = \"identity\")` requires a `y` mapping.")
     }
+    if (!is.numeric(y_raw)) {
+        bb_abort("`bb_bar(stat = \"identity\")` requires numeric `y` values.")
+    }
 
     n <- max(length(x_raw), length(y_raw))
     bb_check_length(y_raw, length(x_raw), "y", "bb_bar")
-    ok <- bb_valid_rows(rep(x_raw, length.out = n), rep(y_raw, length.out = n))
+    x_raw_rep <- rep(x_raw, length.out = n)
+    y_raw_rep <- rep(y_raw, length.out = n)
+    ok <- if (is.numeric(x_raw_rep) || inherits(x_raw_rep, "Date") ||
+              inherits(x_raw_rep, "POSIXct")) {
+        bb_valid_rows(x_raw_rep, y_raw_rep)
+    } else {
+        !is.na(x_raw_rep) & is.finite(y_raw_rep)
+    }
     if (!any(ok)) {
         return(add_layer(plot, function() invisible(NULL), "bar layer"))
     }
-    x_raw <- rep(x_raw, length.out = n)
-    y_raw <- rep(y_raw, length.out = n)
+    x_raw <- x_raw_rep
+    y_raw <- y_raw_rep
 
-    if (!is.numeric(x_raw)) {
+    if (!is.numeric(x_raw) && !inherits(x_raw, "Date") &&
+        !inherits(x_raw, "POSIXct")) {
         x_chr <- as.character(x_raw)
-        labels <- unique(x_chr[!is.na(x_chr)])
+        labels <- bb_discrete_levels(x_raw)
         xpos <- match(x_chr, labels)
     } else {
         labels <- NULL
-        xpos <- x_raw
+        xpos <- as.numeric(x_raw)
     }
     y <- y_raw
-
-    col_vec <- if (is.null(params$col)) {
-        if (!is.null(mapping$fill)) {
-            bb_fill(mapping, data, plot = plot)
-        } else if (!is.null(mapping$col)) {
-            bb_col(mapping, data, plot = plot)
-        } else {
-            NULL
-        }
-    } else {
-        NULL
-    }
 
     if (!is.null(labels)) {
         plot$canvas <- function(xlim = NULL, ylim = NULL, log = "",
                                 xaxt = NULL, yaxt = NULL) {
-            xlim_default <- c(min(xpos - width/2), max(xpos + width/2))
-            ylim_default <- range(c(0, y), na.rm = TRUE)
+            pos_range <- seq_along(labels)
+            xlim_default <- c(min(pos_range - width/2), max(pos_range + width/2))
+            ylim_default <- range(c(0, y[ok]), na.rm = TRUE)
             xlim <- xlim %||% xlim_default
             ylim <- ylim %||% ylim_default
             args <- list(NA, NA, type = "n", xlim = xlim, ylim = ylim,
@@ -171,6 +170,18 @@ ly_bar <- function(plot, mapping = NULL, data = NULL, stat = "identity", width =
     }
 
     ly <- function() {
+        col_vec <- if (is.null(params$col)) {
+            if (!is.null(mapping$fill)) {
+                bb_fill(mapping, data, plot = plot)
+            } else if (!is.null(mapping$col)) {
+                bb_col(mapping, data, plot = plot)
+            } else {
+                NULL
+            }
+        } else {
+            NULL
+        }
+
         args <- c(
             list(
                 xleft = (xpos - width/2)[ok],

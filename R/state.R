@@ -11,7 +11,7 @@
 ## not trigger spurious restores.
 
 ## parameters that bbplot modifies explicitly and restores unconditionally
-bb_manual_par <- c("bg", "mar", "oma", "mgp", "tck", "las", "mfrow", "new", "pty")
+bb_manual_par <- c("bg", "mar", "oma", "mgp", "tck", "las", "mfrow", "new", "pty", "xpd")
 
 ## parameters restored for compatibility with code that changes them inside a
 ## custom base-graphics layer
@@ -29,15 +29,13 @@ bb_restorable_par <- c(bb_manual_par, bb_legacy_par)
 ## back, and "" means "no background"), which matters for PDF devices.
 bb_par_snapshot <- function() {
     snapshot <- suppressWarnings(graphics::par(no.readonly = TRUE))
-    keep <- names(snapshot) %in% bb_restorable_par
-    numeric <- vapply(snapshot, is.numeric, logical(1))
-    snapshot[keep & (numeric | names(snapshot) == "bg")]
+    snapshot[names(snapshot) %in% bb_restorable_par]
 }
 
 bb_par_restore_value <- function(name, old, current) {
     if (is.null(current)) return(old)
     if (length(old) != length(current)) return(old)
-    if (name %in% bb_manual_par) {
+    if (name %in% bb_manual_par || !is.numeric(old) || !is.numeric(current)) {
         if (identical(unname(old), unname(current))) return(NULL)
         return(old)
     }

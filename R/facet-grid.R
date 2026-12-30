@@ -91,7 +91,7 @@ bb_facet_base_canvas <- function(plot, data, xlim, ylim, log = "",
     }
     if (!is.null(xlim) && !is.null(ylim)) {
         graphics::plot.new()
-        graphics::plot.window(xlim = xlim, ylim = ylim,
+        graphics::plot.window(xlim = as.numeric(xlim), ylim = as.numeric(ylim),
                               log = if (nzchar(log)) log else "")
         graphics::box()
         return(invisible(NULL))
@@ -105,8 +105,10 @@ bb_grid_layer_data <- function(layer_data, plot, facet, row_expr, col_expr,
                                row_key, col_key, idx) {
     vars <- unique(c(all.vars(row_expr), all.vars(col_expr)))
     if (length(vars) && all(vars %in% names(layer_data))) {
-        row_val <- rlang::eval_tidy(row_expr, data = layer_data)
-        col_val <- rlang::eval_tidy(col_expr, data = layer_data)
+        row_val <- if (is.null(row_expr)) rep("all", nrow(layer_data)) else
+            rlang::eval_tidy(row_expr, data = layer_data)
+        col_val <- if (is.null(col_expr)) rep("all", nrow(layer_data)) else
+            rlang::eval_tidy(col_expr, data = layer_data)
         keep <- !is.na(as.character(row_val)) &
             as.character(row_val) == row_key &
             !is.na(as.character(col_val)) &
@@ -146,12 +148,12 @@ bb_grid_specs <- function(plot) {
     adds <- plot$adds
     global <- bb_apply_position_limits(plot, bb_plot_limits(plot))
     specs <- vector("list", nrow * ncol)
+    row_chr <- as.character(row_val)
+    col_chr <- as.character(col_val)
     k <- 0L
     for (i in seq_len(nrow)) {
         for (j in seq_len(ncol)) {
             k <- k + 1L
-            row_chr <- as.character(row_val)
-            col_chr <- as.character(col_val)
             idx <- !is.na(row_chr) & row_chr == row_lev[i] &
                 !is.na(col_chr) & col_chr == col_lev[j]
             panel_data <- data[idx, , drop = FALSE]
@@ -286,6 +288,12 @@ bb_print_facet_grid <- function(x) {
     }
 
     if (length(outside_legends)) {
+        on.exit(
+            if (grDevices::dev.cur() > 1L) {
+                tryCatch(graphics::layout(1), error = function(e) NULL)
+            },
+            add = TRUE, after = FALSE
+        )
         panel_layout <- matrix(seq_len(nrow * ncol), nrow = nrow, ncol = ncol,
                                byrow = TRUE)
         legend_idx <- max(panel_layout) + 1
@@ -299,12 +307,20 @@ bb_print_facet_grid <- function(x) {
     row_lines <- unlist(strsplit(
         vapply(specs, `[[`, "", "row_label"), "\n", fixed = TRUE
     ))
-    right_mar <- max(4.5, 1 + max(nchar(row_lines), 1L) * 0.7)
+    has_row_labels <- !is.null(facet$rows) && any(nzchar(row_lines))
+    right_mar <- if (has_row_labels) {
+        max(4.5, 1 + max(nchar(row_lines), 1L) * 0.7)
+    } else {
+        1
+    }
 
     for (k in seq_along(specs)) {
         spec <- specs[[k]]
-        top_lines <- max(1L, length(strsplit(spec$col_label, "\n",
-                                             fixed = TRUE)[[1]]))
+        top_lines <- if (spec$i == 1L && nzchar(spec$col_label)) {
+            max(1L, length(strsplit(spec$col_label, "\n", fixed = TRUE)[[1]]))
+        } else {
+            0L
+        }
         graphics::par(mar = c(4, 4, 2 + top_lines, right_mar))
         p <- spec$plot
         p$labs$main <- if (spec$i == 1L) spec$col_label else NULL

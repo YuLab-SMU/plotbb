@@ -25,13 +25,17 @@ bb_boxplot <- function(mapping = NULL, data = NULL, inherit = TRUE,
 ## reordered to match. Without this, a mapped line type or colour can land on
 ## the wrong box.
 bb_box_values <- function(x, values, n) {
+    x_orig <- x
     x <- rep(x, length.out = n)
     values <- rep(values, length.out = n)
+    if (is.factor(x_orig)) {
+        lev <- levels(x_orig)
+        idx <- match(lev, as.character(x))
+        return(values[idx])
+    }
     udata <- unique(data.frame(x = x, value = values,
                                stringsAsFactors = FALSE))
-    if (is.factor(x)) {
-        ord <- order(match(as.character(udata$x), levels(x)))
-    } else if (is.numeric(x)) {
+    if (is.numeric(x_orig)) {
         ord <- order(udata$x)
     } else {
         ord <- order(as.character(udata$x))

@@ -856,26 +856,21 @@ bb_draw_colourbar <- function(object, plot, scale, values, title) {
     }
 
     n <- 100L
+    slice_vals <- domain[[1]] +
+        (domain[[2]] - domain[[1]]) * (seq_len(n) - 0.5) / n
+    slice_cols <- f(slice_vals)
     if (identical(orientation, "horizontal")) {
         xx <- seq(x0, x1, length.out = n + 1L)
-        for (i in seq_len(n)) {
-            graphics::rect(xx[[i]], y0, xx[[i + 1L]], y1,
-                           col = f(domain[[1]] +
-                                   (domain[[2]] - domain[[1]]) * (i - 0.5) / n),
-                           border = NA)
-        }
+        graphics::rect(xx[-(n + 1L)], y0, xx[-1L], y1,
+                       col = slice_cols, border = NA)
         graphics::rect(x0, y0, x1, y1, border = "grey30")
         at <- x0 + (breaks - domain[[1]]) / (domain[[2]] - domain[[1]]) * (x1 - x0)
         graphics::text(at, y0 - yspan * 0.03, labels %||% breaks,
                        cex = 0.8, pos = 1)
     } else {
         yy <- seq(y0, y1, length.out = n + 1L)
-        for (i in seq_len(n)) {
-            graphics::rect(x0, yy[[i]], x1, yy[[i + 1L]],
-                           col = f(domain[[1]] +
-                                   (domain[[2]] - domain[[1]]) * (i - 0.5) / n),
-                           border = NA)
-        }
+        graphics::rect(x0, yy[-(n + 1L)], x1, yy[-1L],
+                       col = slice_cols, border = NA)
         graphics::rect(x0, y0, x1, y1, border = "grey30")
         at <- y0 + (breaks - domain[[1]]) / (domain[[2]] - domain[[1]]) * (y1 - y0)
         graphics::text(x1 + xspan * 0.01, at, labels %||% breaks,

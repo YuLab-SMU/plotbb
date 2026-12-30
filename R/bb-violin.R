@@ -140,7 +140,10 @@ ly_violin <- function(plot, mapping = NULL, data = NULL, inherit = TRUE, ...) {
         fill_vec <- if (is.null(fill_vec)) NULL else
             rep(fill_vec, length.out = n)
 
-        for (g in sort(unique(groups[ok]))) {
+        ug <- unique(groups[ok])
+        ug_pos <- vapply(ug, function(g) positions[ok & groups == g][1], numeric(1))
+        ug <- ug[order(ug_pos, ug)]
+        for (g in ug) {
             idx <- ok & groups == g
             values <- value[idx]
             values <- values[is.finite(values)]
@@ -165,14 +168,14 @@ ly_violin <- function(plot, mapping = NULL, data = NULL, inherit = TRUE, ...) {
                         "': its density could not be estimated.")
                 next
             }
-            pos <- positions[idx][1]
+            pos_g <- positions[idx][1]
             half <- width / 2
             scale <- half / max(d$y)
             if (identical(orientation, "horizontal")) {
                 poly_x <- c(d$x, rev(d$x))
-                poly_y <- c(pos - d$y * scale, rev(pos + d$y * scale))
+                poly_y <- c(pos_g - d$y * scale, rev(pos_g + d$y * scale))
             } else {
-                poly_x <- c(pos - d$y * scale, rev(pos + d$y * scale))
+                poly_x <- c(pos_g - d$y * scale, rev(pos_g + d$y * scale))
                 poly_y <- c(d$x, rev(d$x))
             }
             fill <- if (!is.null(fill_vec)) {
@@ -203,15 +206,24 @@ bb_violin_positions <- function(x, group, n) {
     if (is.null(x)) {
         groups <- if (is.null(group)) rep("all", n) else
             as.character(rep(group, length.out = n))
-        labels <- if (is.null(group)) NULL else sort(unique(groups))
+        labels <- if (is.null(group)) NULL else if (is.factor(group))
+            levels(droplevels(group)) else sort(unique(groups[!is.na(groups)]))
         positions <- if (is.null(group)) rep(1, n) else match(groups, labels)
         return(list(groups = groups, positions = positions, labels = labels))
     }
-    if (is.factor(x) || is.character(x)) {
-        labels <- sort(unique(as.character(x)))
+    if (is.factor(x)) {
+        labels <- levels(droplevels(x))
         groups <- if (is.null(group)) as.character(x) else
             as.character(rep(group, length.out = n))
         positions <- match(as.character(x), labels)
+        return(list(groups = groups, positions = positions, labels = labels))
+    }
+    if (is.character(x)) {
+        chr <- x[!is.na(x)]
+        labels <- sort(unique(chr))
+        groups <- if (is.null(group)) x else
+            as.character(rep(group, length.out = n))
+        positions <- match(x, labels)
         return(list(groups = groups, positions = positions, labels = labels))
     }
     if (is.null(group)) {
@@ -221,6 +233,7 @@ bb_violin_positions <- function(x, group, n) {
                     labels = sort(unique(positions))))
     }
     groups <- as.character(rep(group, length.out = n))
-    labels <- sort(unique(groups))
+    labels <- if (is.factor(group)) levels(droplevels(group)) else
+        sort(unique(groups[!is.na(groups)]))
     list(groups = groups, positions = match(groups, labels), labels = labels)
 }
